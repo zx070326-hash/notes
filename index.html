@@ -1,0 +1,1386 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>notes · 源码拆解与技术笔记</title>
+  <meta name="description" content="从真实代码和实验出发的交互式技术笔记与源码拆解。">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f3f8fc;
+      --surface: #ffffff;
+      --subtle: #e9f4fb;
+      --ink: #143347;
+      --prose: #23465c;
+      --muted: #527083;
+      --line: #c7dfee;
+      --accent: #1d648a;
+      --accent-soft: rgba(29, 100, 138, 0.10);
+      --danger: #b45309;
+      --danger-soft: rgba(180, 83, 9, 0.10);
+      --ok: #15803d;
+      --ok-soft: rgba(21, 128, 61, 0.10);
+      --sheet-bg: #fffdf7;
+      --sheet-line: #d6e4f0;
+      --sheet-margin: rgba(210, 92, 92, 0.35);
+      --tex-box: rgba(29, 100, 138, 0.55);
+      --tex-fill: rgba(29, 100, 138, 0.08);
+      --pen-ink: #1b2f45;
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+      --serif: "Source Serif 4", "Songti SC", "Noto Serif SC", Georgia, serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #0b1622;
+      --surface: #112131;
+      --subtle: #162b3f;
+      --ink: #e4f0f8;
+      --prose: #c2d7e7;
+      --muted: #84a4ba;
+      --line: #233c52;
+      --accent: #6ab7e0;
+      --accent-soft: rgba(106, 183, 224, 0.14);
+      --danger: #f59e0b;
+      --danger-soft: rgba(245, 158, 11, 0.14);
+      --ok: #4ade80;
+      --ok-soft: rgba(74, 222, 128, 0.14);
+      --sheet-bg: #152230;
+      --sheet-line: #24394d;
+      --sheet-margin: rgba(240, 128, 128, 0.28);
+      --tex-box: rgba(106, 183, 224, 0.65);
+      --tex-fill: rgba(106, 183, 224, 0.12);
+      --pen-ink: #dce9f5;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.88;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .site-head {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: color-mix(in srgb, var(--paper) 90%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    .site-head-inner {
+      max-width: 840px;
+      margin: 0 auto;
+      padding: 13px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      font-family: var(--serif);
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--ink);
+      text-decoration: none;
+      letter-spacing: -0.02em;
+    }
+    .brand .dot { color: var(--accent); }
+    .head-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .head-link {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .head-link:hover { color: var(--accent); }
+    .theme-btn {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .theme-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .page-shell {
+      max-width: 840px;
+      margin: 0 auto;
+      padding: 28px 28px 96px;
+    }
+
+    .intro-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 28px;
+    }
+    .intro-strip p {
+      margin: 0;
+      font-size: 14.5px;
+      color: var(--muted);
+    }
+    .intro-count {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .toc-wrap { margin-bottom: 36px; }
+    .toc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .toc-card {
+      display: block;
+      text-decoration: none;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 15px;
+      color: var(--ink);
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .toc-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .toc-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .toc-rhythm { color: var(--accent); }
+    .toc-title { font-weight: 600; font-size: 14.5px; line-height: 1.45; margin-bottom: 6px; }
+    .toc-one { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+
+    .post-entry {
+      scroll-margin-top: 72px;
+      padding-bottom: 56px;
+      margin-bottom: 56px;
+      border-bottom: 1px solid var(--line);
+    }
+    .post-entry:last-of-type { border-bottom: 0; margin-bottom: 24px; }
+
+    .post-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    .post-idx {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .post-rhythm {
+      background: var(--accent-soft);
+      color: var(--accent);
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-family: var(--sans);
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+    .src-link {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .src-link:hover { color: var(--accent); text-decoration: underline; }
+    .anchor-link {
+      margin-left: auto;
+      color: var(--muted);
+      text-decoration: none;
+      opacity: 0.55;
+    }
+    .anchor-link:hover { opacity: 1; color: var(--accent); }
+
+    /* Hide duplicate internal kicker inside imported articles */
+    .post-body > .kicker { display: none; }
+
+    .site-foot {
+      max-width: 840px;
+      margin: 0 auto;
+      padding: 20px 28px 48px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 680px) {
+      .site-head-inner, .page-shell, .site-foot { padding-inline: 18px; }
+    }
+
+    /* Scoped per-post styles */
+    /* --- 2026-12-13-holograph-handwriting --- */
+#post-2026-12-13-holograph-handwriting .kicker {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+#post-2026-12-13-holograph-handwriting .kicker a {
+      color: var(--accent);
+      text-decoration: none;
+      font-family: var(--mono);
+    }
+#post-2026-12-13-holograph-handwriting .kicker a:hover { text-decoration: underline; }
+#post-2026-12-13-holograph-handwriting h1 {
+      font-family: var(--serif);
+      font-size: clamp(27px, 3.6vw, 37px);
+      line-height: 1.32;
+      font-weight: 600;
+      margin: 0 0 16px;
+      letter-spacing: -0.015em;
+    }
+#post-2026-12-13-holograph-handwriting .lede {
+      font-size: 17px;
+      color: var(--prose);
+      line-height: 1.88;
+      margin: 0 0 24px;
+      max-width: 41em;
+    }
+#post-2026-12-13-holograph-handwriting h2 {
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 600;
+      margin: 46px 0 14px;
+      line-height: 1.38;
+      color: var(--ink);
+    }
+#post-2026-12-13-holograph-handwriting h3 {
+      font-size: 16.5px;
+      font-weight: 600;
+      margin: 24px 0 8px;
+      color: var(--ink);
+    }
+#post-2026-12-13-holograph-handwriting p {
+      font-size: 16px;
+      color: var(--prose);
+      margin: 0 0 16px;
+      max-width: 42em;
+    }
+#post-2026-12-13-holograph-handwriting ul.insight-list {
+      margin: 16px 0 22px;
+      padding-left: 20px;
+      max-width: 42em;
+    }
+#post-2026-12-13-holograph-handwriting ul.insight-list li {
+      font-size: 15.8px;
+      color: var(--prose);
+      margin-bottom: 12px;
+      line-height: 1.85;
+    }
+#post-2026-12-13-holograph-handwriting strong { color: var(--ink); }
+#post-2026-12-13-holograph-handwriting code {
+      font-family: var(--mono);
+      font-size: 0.87em;
+      background: var(--subtle);
+      color: var(--ink);
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+#post-2026-12-13-holograph-handwriting .lab {
+      margin: 26px 0 34px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 14px 36px -24px rgba(20, 51, 71, 0.25);
+    }
+#post-2026-12-13-holograph-handwriting .lab-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+#post-2026-12-13-holograph-handwriting .lab-title { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+#post-2026-12-13-holograph-handwriting .lab-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+#post-2026-12-13-holograph-handwriting .stage-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-bottom: 1px solid var(--line);
+      background: var(--subtle);
+    }
+#post-2026-12-13-holograph-handwriting .stage-tabs.two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#post-2026-12-13-holograph-handwriting .stage-tab {
+      border: 0;
+      border-right: 1px solid var(--line);
+      background: transparent;
+      color: var(--muted);
+      padding: 11px 12px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+#post-2026-12-13-holograph-handwriting .stage-tab:last-child { border-right: 0; }
+#post-2026-12-13-holograph-handwriting .stage-tab:hover { background: var(--accent-soft); color: var(--ink); }
+#post-2026-12-13-holograph-handwriting .stage-tab.active {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: inset 0 -2px 0 0 var(--accent);
+    }
+#post-2026-12-13-holograph-handwriting .stage-tab .step-num { display: block; font-family: var(--mono); font-size: 11px; opacity: 0.85; }
+#post-2026-12-13-holograph-handwriting .stage-tab .step-name { display: block; font-size: 13px; font-weight: 600; margin-top: 2px; }
+#post-2026-12-13-holograph-handwriting .canvas-stage { padding: 18px; background: var(--paper); }
+#post-2026-12-13-holograph-handwriting .sheet-frame {
+      background: var(--sheet-bg);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+    }
+#post-2026-12-13-holograph-handwriting canvas { display: block; width: 100%; }
+#post-2026-12-13-holograph-handwriting canvas#hw-canvas { height: 270px; }
+#post-2026-12-13-holograph-handwriting canvas#tradeoff-canvas { height: 260px; }
+#post-2026-12-13-holograph-handwriting .lab-controls {
+      padding: 14px 18px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      color: var(--prose);
+    }
+#post-2026-12-13-holograph-handwriting .ctrl { display: inline-flex; align-items: center; gap: 8px; }
+#post-2026-12-13-holograph-handwriting .ctrl input[type="range"] { accent-color: var(--accent); width: 120px; }
+#post-2026-12-13-holograph-handwriting .ctrl select, #post-2026-12-13-holograph-handwriting .ctrl-btn {
+      border: 1px solid var(--line);
+      background: var(--paper);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+#post-2026-12-13-holograph-handwriting .ctrl-btn:hover { border-color: var(--accent); color: var(--accent); }
+#post-2026-12-13-holograph-handwriting .lab-readout {
+      padding: 13px 18px 15px;
+      background: var(--subtle);
+      border-top: 1px solid var(--line);
+      font-size: 13.5px;
+      line-height: 1.72;
+      color: var(--prose);
+    }
+#post-2026-12-13-holograph-handwriting .split-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 22px 0 26px;
+    }
+#post-2026-12-13-holograph-handwriting .split-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#post-2026-12-13-holograph-handwriting .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 15px 16px;
+    }
+#post-2026-12-13-holograph-handwriting .card-kicker {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--accent);
+      margin-bottom: 5px;
+    }
+#post-2026-12-13-holograph-handwriting .card h3 { margin: 0 0 6px; font-size: 15px; line-height: 1.4; }
+#post-2026-12-13-holograph-handwriting .card p { font-size: 13.8px; line-height: 1.68; margin: 0; color: var(--muted); }
+#post-2026-12-13-holograph-handwriting .mini-diagram {
+      margin: 22px 0 26px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+#post-2026-12-13-holograph-handwriting .mini-diagram-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 10px;
+      font-family: var(--mono);
+    }
+#post-2026-12-13-holograph-handwriting .mini-diagram svg { display: block; width: 100%; height: auto; }
+#post-2026-12-13-holograph-handwriting .mini-diagram figcaption {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 10px;
+      line-height: 1.6;
+    }
+#post-2026-12-13-holograph-handwriting .metric-strip {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 22px 0 26px;
+    }
+#post-2026-12-13-holograph-handwriting .metric {
+      flex: 1 1 170px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 13px 15px;
+    }
+#post-2026-12-13-holograph-handwriting .metric .num {
+      font-family: var(--mono);
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1.25;
+    }
+#post-2026-12-13-holograph-handwriting .metric .lbl {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 4px;
+      line-height: 1.48;
+    }
+#post-2026-12-13-holograph-handwriting .code-callout {
+      margin: 20px 0 24px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 14px;
+      line-height: 1.72;
+      color: var(--prose);
+    }
+#post-2026-12-13-holograph-handwriting .code-callout .file-tag {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--accent);
+      display: block;
+      margin-bottom: 5px;
+    }
+#post-2026-12-13-holograph-handwriting blockquote {
+      margin: 28px 0;
+      padding: 8px 0 8px 18px;
+      border-left: 3px solid var(--accent);
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 17.5px;
+      line-height: 1.78;
+    }
+#post-2026-12-13-holograph-handwriting details {
+      margin: 22px 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      padding: 11px 0;
+    }
+#post-2026-12-13-holograph-handwriting summary {
+      cursor: pointer;
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 14px;
+    }
+#post-2026-12-13-holograph-handwriting details p {
+      font-size: 14.5px;
+      margin-top: 10px;
+      margin-bottom: 8px;
+    }
+@media (max-width: 680px) {
+#post-2026-12-13-holograph-handwriting .stage-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#post-2026-12-13-holograph-handwriting .split-grid, #post-2026-12-13-holograph-handwriting .split-grid.two { grid-template-columns: 1fr; }
+}
+  </style>
+</head>
+<body>
+  <header class="site-head">
+    <div class="site-head-inner">
+      <a class="brand" href="#">notes<span class="dot">.</span></a>
+      <div class="head-right">
+        <a class="head-link" href="https://zx070326-hash.github.io/alienation/" target="_blank" rel="noopener">alienation. ↗</a>
+        <button class="theme-btn" id="theme-toggle" type="button">明 / 暗</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <div class="intro-strip">
+      <p>从真实仓库源码与日常实验里拆出来的交互笔记——每篇讲透几个藏在实现里的真问题。</p>
+      <span class="intro-count">1 篇 · 更新于 2026-12-13</span>
+    </div>
+
+    
+
+    
+      <section class="post-entry" id="post-2026-12-13-holograph-handwriting" data-slug="2026-12-13-holograph-handwriting">
+        <div class="post-bar">
+          <span class="post-idx">01</span>
+          <span class="post-date">2026-12-13</span>
+          <span class="post-rhythm">深度解剖</span>
+          <a class="src-link" href="https://github.com/Feynman724/holograph" target="_blank" rel="noopener">Feynman724/holograph ↗</a>
+          <a class="anchor-link" href="#post-2026-12-13-holograph-handwriting" title="复制本文锚点链接">#</a>
+        </div>
+        <article class="post-body">
+          <div class="kicker">
+      <span>深度解剖</span>
+      <span>·</span>
+      <a href="https://github.com/Feynman724/holograph" target="_blank" rel="noopener">Feynman724/holograph</a>
+      <span>·</span>
+      <span>2026-12-13</span>
+    </div>
+
+    <h1>把 LaTeX 变成真手写：拆开源码后，发现难的根本不是“画得像”</h1>
+
+    <p class="lede">
+      一眼就能认出“手写字体”排出来的作业：整页里十个 <code>x</code> 长得一模一样，分数线齐得像尺子画的，一遇到积分号或矩阵还直接露出印刷体原形。反过来，如果你把整页推导直接丢给图像生成模型去画，纸面和笔触确实像真手写了，公式却开始胡编下标、吞掉负号、把分子写串行。
+    </p>
+
+    <p>
+      最近刷到的开源项目 <strong>Holograph</strong>，表面看是个“替你抄手写作业”的好玩工具；但顺着目录一路翻进它的源码（<code>p1/formula.py</code>、<code>p2/warp_legibility.py</code>、<code>p3/irregular.py</code>、<code>bench/b2_disc.py</code>）才发现，这其实是一份极克制的工程拆解样本。作者干了件很反直觉的事：<strong>既不让神经网络学排版，也不让字体冒充笔迹，而是把“数学结构绝对正确”和“人手笔迹自然随机”硬拆成四条各自可测量的流水线。</strong>
+    </p>
+
+    <p>
+      先把整套机制放在一个交互画布里直观感受一遍，后面我们逐个钻进源码里最容易翻车的四个隐蔽坑点。
+    </p>
+
+    <!-- LAB 1 -->
+    <section class="lab interactive-box" aria-label="四阶段手写生成对比演示">
+      <div class="lab-head">
+        <div>
+          <div class="lab-title">交互解剖 1 · 同一条积分推导的四层拆解</div>
+          <div class="lab-sub">切换阶段，拖动凌乱度，留意三个「x」的形态差异以及笔迹相对青色 TeX 框的偏移</div>
+        </div>
+        <button type="button" class="ctrl-btn" id="btn-reseed">换一次起笔 (seed <span id="seed-val">1</span>)</button>
+      </div>
+
+      <div class="stage-tabs" role="tablist">
+        <button type="button" class="stage-tab" data-stage="tex">
+          <span class="step-num">01 / 骨头</span>
+          <span class="step-name">XeLaTeX 框位</span>
+        </button>
+        <button type="button" class="stage-tab" data-stage="font">
+          <span class="step-num">对照 / 露馅</span>
+          <span class="step-name">手写字体 + 抖动</span>
+        </button>
+        <button type="button" class="stage-tab" data-stage="stroke">
+          <span class="step-num">02 / 笔迹</span>
+          <span class="step-name">逐笔替换</span>
+        </button>
+        <button type="button" class="stage-tab active" data-stage="loose">
+          <span class="step-num">03 / 人味</span>
+          <span class="step-name">把版面弄松</span>
+        </button>
+      </div>
+
+      <div class="canvas-stage">
+        <div class="sheet-frame">
+          <canvas id="hw-canvas" width="720" height="270"></canvas>
+        </div>
+      </div>
+
+      <div class="lab-controls">
+        <label class="ctrl">
+          <span>--messy</span>
+          <input type="range" id="messy-range" min="0" max="3" step="0.1" value="1.3">
+          <code id="messy-val">1.3</code>
+        </label>
+        <label class="ctrl">
+          <input type="checkbox" id="chk-boxes" checked>
+          <span>叠出 TeX 原框</span>
+        </label>
+        <label class="ctrl">
+          <input type="checkbox" id="chk-strike">
+          <span>写错划掉</span>
+        </label>
+        <label class="ctrl">
+          <span>笔型</span>
+          <select id="sel-pen">
+            <option value="gel">中性笔 (gel)</option>
+            <option value="fountain">钢笔 (fountain)</option>
+            <option value="pencil">铅笔 (pencil)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="lab-readout" id="lab-readout"></div>
+    </section>
+
+    <h2>坑 1：把笔迹填回 TeX 框，为什么等号差点画成小于号？</h2>
+
+    <p>
+      Holograph 的第一步看着很“笨”：它完全不自己写公式排版器，而是把 Markdown 或 <code>.tex</code> 直接交给真正的 <strong>XeLaTeX</strong> 编译出 PDF，再用 PyMuPDF 把每个字形的坐标框（bounding box）读回来。借这一刀，多层分式、矩阵对齐、<code>\ce{}</code> 化学式甚至 TikZ 力学图，全部直接继承了 TeX 几十年的几何精度。
+    </p>
+
+    <p>
+      听起来，接下来只要“把每个框里的印刷字换成手写轨迹”就大功告成了？翻开 <code>p1/formula.py</code> 才发现，真正把真实手写字塞进 TeX 框里，立刻会撞上三堵硬墙：
+    </p>
+
+    <figure class="mini-diagram">
+      <div class="mini-diagram-title">p1/formula.py · 两个真实踩出来的几何缩放陷阱</div>
+      <svg viewBox="0 0 680 156" role="img" aria-label="等号按高度缩放变形与根号抬升示意图">
+        <defs>
+          <style>
+            .lbl-s { font-family: ui-monospace, monospace; font-size: 11px; fill: var(--muted); }
+            .lbl-t { font-family: -apple-system, sans-serif; font-size: 12px; fill: var(--ink); font-weight: 600; }
+            .box-d { fill: var(--tex-fill); stroke: var(--tex-box); stroke-dasharray: 4 3; stroke-width: 1.2; }
+            .box-w { fill: var(--danger-soft); stroke: var(--danger); stroke-dasharray: 4 3; stroke-width: 1.2; }
+            .ink-p { fill: none; stroke: var(--pen-ink); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+            .accent-p { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+          </style>
+        </defs>
+
+        <!-- Left half: "=" trap -->
+        <text x="14" y="18" class="lbl-t">① 扁平符号（=、−、→）不能按框高缩放</text>
+
+        <rect x="26" y="34" width="54" height="58" rx="4" class="box-w"/>
+        <path d="M 42 54 L 64 46 M 42 74 L 64 68" class="ink-p"/>
+        <text x="53" y="112" text-anchor="middle" class="lbl-s">按框高拉满</text>
+        <text x="53" y="128" text-anchor="middle" class="lbl-s" style="fill:var(--danger)">等号被拉斜成 &lt;</text>
+
+        <path d="M 102 64 L 136 64 M 130 59 L 136 64 L 130 69" class="accent-p"/>
+
+        <rect x="158" y="34" width="62" height="58" rx="4" class="box-d"/>
+        <path d="M 164 56 Q 189 54 214 57 M 165 70 Q 190 72 213 69" class="ink-p"/>
+        <text x="189" y="112" text-anchor="middle" class="lbl-s">FLAT 集合按宽对齐</text>
+        <text x="189" y="128" text-anchor="middle" class="lbl-s" style="fill:var(--accent)">保持横平与舒展</text>
+
+        <!-- Divider -->
+        <line x1="330" y1="10" x2="330" y2="146" stroke="var(--line)" stroke-width="1"/>
+
+        <!-- Right half: root lift -->
+        <text x="352" y="18" class="lbl-t">② 真人上标写得更高，会顶穿 TeX 原根号</text>
+
+        <!-- Collision -->
+        <path d="M 366 86 L 376 102 L 392 48 L 468 48" class="ink-p"/>
+        <text x="404" y="96" style="font:italic 600 28px Georgia,serif; fill:var(--pen-ink)">x</text>
+        <text x="424" y="64" style="font:600 20px Georgia,serif; fill:var(--danger)">2</text>
+        <circle cx="431" cy="48" r="10" fill="var(--danger-soft)" stroke="var(--danger)" stroke-width="1.2"/>
+        <text x="418" y="128" text-anchor="middle" class="lbl-s" style="fill:var(--danger)">上标撞破根号横梁</text>
+
+        <path d="M 488 74 L 520 74 M 514 69 L 520 74 L 514 79" class="accent-p"/>
+
+        <!-- Lifted -->
+        <path d="M 540 86 L 550 102 L 566 36 L 644 36" class="accent-p"/>
+        <text x="578" y="96" style="font:italic 600 28px Georgia,serif; fill:var(--pen-ink)">x</text>
+        <text x="598" y="64" style="font:600 20px Georgia,serif; fill:var(--pen-ink)">2</text>
+        <text x="594" y="128" text-anchor="middle" class="lbl-s" style="fill:var(--accent)">ROOT_LIFT 自动抬梁</text>
+      </svg>
+      <figcaption>左：TeX 给扁平符号留的框比墨迹高，硬按高度塞会把它扭斜；右：把上下标改成真人习惯的偏小、高抬之后，必须同步把根号顶梁抬高。</figcaption>
+    </figure>
+
+    <ul class="insight-list">
+      <li><strong>扁平符号的缩放失真</strong>：TeX 给 <code>=</code>、<code>−</code>、<code>≈</code>、<code>→</code> 分配的框高往往远大于符号本身的墨迹高度。作者在注释里直接吐槽：按高度对齐会把等号画得“又窄又斜，像个 <code>&lt;</code>”。于是代码里单拎出一张 <code>FLAT</code> 表，这些符号一律按<strong>宽度</strong>对齐；其余字符按高度对齐的同时再卡一道 <code>WIDTH_CAP = 1.2</code>，防止某个写肥了的字母冲破框位撞进邻居。</li>
+      <li><strong>手写上下标与根号打架</strong>：人写 <code>x²</code> 和印刷体不同，上标往往更小、离基线抬得更高。代码里的 <code>hand_layout()</code> 干脆在排版前直接改写了排版引擎的上下标缩放和抬升系数——但这么一改，根号里的 <code>x²</code> 立刻往上捅穿了根号顶横线。所以又补了 <code>ROOT_LIFT = True</code>，专门检测上标实际墨迹顶边，把根号顶梁抬起来让路。</li>
+      <li><strong>手绘几何图里的“不闭合”</strong>：同理，在 <code>p8/figure.py</code> 里把 TikZ 电路图、力学图重画成手绘时，徒手画圆故意<strong>不完全闭合</strong>；切到 <code>--figure-style ruler</code>（模拟拿直尺画图）时，直线段保持笔直，但<strong>两端还是会稍微错开一点点</strong>；小箭头按人手习惯一笔描出轮廓，大块阴影填充直接舍弃——因为没人会拿中性笔去把作业本上一大块区域涂黑。</li>
+    </ul>
+
+    <h2>坑 2：拼装的破绽——怎么让中文和数字像“同一个人”写的？</h2>
+
+    <p>
+      这是看一眼 README 很容易忽略、但决定整页像不像真人的死穴。Holograph 的字迹其实来自<strong>两套完全不同的来源</strong>：汉字和字母由神经轨迹网络 <strong>SDT</strong>（给 15 个参考字条件生成）一笔一画写出来，而 453 个数学符号直接借自 <strong>MathWriting</strong> 数据集的真人手写库。
+    </p>
+
+    <p>
+      麻烦来了：就算汉字本身写得再逼真、数学符号本身再逼真，把 A 同学的瘦长斜体汉字，和 B 同学圆滚滚的竖直数字拼在同一行里，人眼一秒就能察觉“这像两个人合写的一份作业”。
+    </p>
+
+    <div class="code-callout">
+      <span class="file-tag">bench/b2_disc.py · 跨语种“同人判别器”与极简三参数对齐</span>
+      作者没有去训一个庞大的端到端中英数联合大模型，而是先用 CASIA-OLHWDB 里 204 位测试写手的数据，训了一个<strong>专门抓拼装破绽的判别器</strong>：输入一个人的 K 个汉字和 10 个数字，各自编码后算余弦相似度（InfoNCE 对比学习）。关键细节在于——<strong>渲染输入图时故意不做单字归一化</strong>，让字号大小、高宽比和倾斜角原封不动地暴露出来。
+    </div>
+
+    <p>
+      有了这把尺子，对齐方法反倒干净得惊人：只用一条在训练集上拟合出来的<strong>线性映射</strong>，从一个人写的汉字里预测他写数字时应该有的三个全局几何量——<code>(log 高度, log 宽窄比, 倾斜角)</code>——然后对外来的数字/符号做一次极简的几何变换：先按倾斜角差做一次水平剪切（shear），再按目标宽高缩放。
+    </p>
+
+    <p>
+      更考究的是作者的对照实验设计。他在判别器测试里专门加了一组叫 <code>own_matched</code> 的控制组：<strong>把真人自己写的数字也塞进这套剪切缩放变换里跑一遍</strong>，再和原版对比。如果此时判别器依然能分出来（AUC 明显高于 0.5），那就说明破绽不是“风格没对齐”，而是缩放变换本身留下了锯齿或笔宽失真。这种先排雷“工具自身伪影”的习惯，在很多生成模型项目里都少见。
+    </p>
+
+    <h2>坑 3：“自然的不工整”不是随机加噪声，而是拿几何尺子反向标定</h2>
+
+    <p>
+      很多仿手写脚本想去掉“打印感”，做法是给每个字加上一点高斯随机偏移：<code>x += N(0, σ)</code>。结果做出来的页面一点也不像人手，倒像在颠簸的公交车上打印出来的——因为纯白噪声是每个字各自乱跳，而真人写字的“歪”是<strong>带着手腕惯性和结构关系的</strong>。
+    </p>
+
+    <p>
+      Holograph 把“像人手”变成了一道统计对齐题。它在 <code>p3/irregular.py</code> 和 <code>p3/formula_loose.py</code> 里写了一整套<strong>几何探测器</strong>，用完全相同的尺子去量<strong>真人作业扫描件</strong>和<strong>系统生成页</strong>，一项项核对分布：
+    </p>
+
+    <div class="split-grid two">
+      <div class="card">
+        <div class="card-kicker">p3/irregular.py · 文本行 6 项尺子</div>
+        <h3>量出整行怎么“慢慢飘走”</h3>
+        <p>每行至少 4 个汉字，拟合一条基线后测：字高变异 <code>size_cv</code>、字底相对拟合直线的起伏 <code>base_sd</code>、字距变异 <code>gap_cv</code>、整行倾角 <code>tilt_deg</code>、单字斜度波动 <code>rotate_sd</code>，以及整页各行左起点的参差 <code>start_sd</code>。</p>
+      </div>
+      <div class="card">
+        <div class="card-kicker">p3/formula_loose.py · 公式 3 类探测器</div>
+        <h3>连根号横梁多翘、矩阵多歪都量</h3>
+        <p>直接从原始笔画坐标里抓结构：上下标测缩小比与抬升高度；根号抓“先下勾→冲顶→向右平拉 ≥40%”测顶梁微倾角 <code>bar_tilt</code> 与伸出余量 <code>over</code>；矩阵先找左右大括号弧度，再把中间笔画聚成行列，测行内 <code>row_sd</code> 与列内 <code>col_sd</code>。</p>
+      </div>
+    </div>
+
+    <p>
+      这就解释了为什么同一个 <code>--messy</code> 旋钮拉大时，整页看上去是“赶时间写得急”，而不是“程序出 Bug 乱飘”。
+    </p>
+
+    <h2>坑 4：多样性 vs 可读性的死结，和“两个独立识别器”的评测纪律</h2>
+
+    <p>
+      哪怕前面三步全对了，还有一个很现实的矛盾：<strong>如果一个字每写一次都要长得不一样（避免克隆感），对笔迹做随机形变（warp）的幅度拉大后，字很快就会扭到认不出来</strong>——<code>3</code> 扭着扭着像 <code>8</code>，<code>1</code> 歪一下像 <code>7</code>。
+    </p>
+
+    <p>
+      在 <code>p2/warp_legibility.py</code> 里，作者用了一个非常干脆的办法叫 <strong>guarded warp（带门卫的形变）</strong>：每次随机扭出一个新字形，先扔给一个过滤识别器 <code>rec_f</code> 看一眼，只要正确类别的概率不到 <code>0.1</code> 就直接枪毙重画，最多重试 5 次。
+    </p>
+
+    <!-- LAB 2 -->
+    <section class="lab interactive-box" aria-label="随机噪声与形变可读性权衡实验">
+      <div class="lab-head">
+        <div>
+          <div class="lab-title">交互解剖 2 · 为什么不能瞎加噪声，以及“门卫识别器”挡住了什么</div>
+          <div class="lab-sub">切两种模式体验：① 白噪声 vs 手腕低频漂移；② 形变幅度拉大时，有无识别器把关的差异</div>
+        </div>
+      </div>
+
+      <div class="stage-tabs two-col" role="tablist">
+        <button type="button" class="stage-tab active" data-lab2="baseline">
+          <span class="step-num">对照 A / p3.irregular</span>
+          <span class="step-name">高斯乱跳 vs 真实手腕基线</span>
+        </button>
+        <button type="button" class="stage-tab" data-lab2="warp">
+          <span class="step-num">对照 B / p2.warp_legibility</span>
+          <span class="step-name">形变多样性 × 识别器门卫</span>
+        </button>
+      </div>
+
+      <div class="canvas-stage">
+        <div class="sheet-frame">
+          <canvas id="tradeoff-canvas" width="720" height="260"></canvas>
+        </div>
+      </div>
+
+      <div class="lab-controls">
+        <label class="ctrl" id="ctrl-amp-wrap">
+          <span id="amp-label">抖动 / 形变强度</span>
+          <input type="range" id="amp-range" min="0.01" max="0.07" step="0.005" value="0.04">
+          <code id="amp-val">0.040</code>
+        </label>
+        <label class="ctrl" id="ctrl-guard-wrap">
+          <input type="checkbox" id="chk-guard" checked>
+          <span>开启过滤识别器 (rec_f, p ≥ 0.1 重画兜底)</span>
+        </label>
+        <button type="button" class="ctrl-btn" id="btn-lab2-reseed">重新采样</button>
+      </div>
+
+      <div class="lab-readout" id="lab2-readout"></div>
+    </section>
+
+    <p>
+      但这里藏着整份代码库里<strong>最值得偷师的一条工程纪律</strong>：既然已经用了识别器 <code>rec_f</code> 来筛选字形，验收“生成出来的字到底还能不能认清”时，<strong>绝对不能再拿 <code>rec_f</code> 自己给自己打分</strong>。
+    </p>
+
+    <p>
+      道理很直白：如果你只留下能让裁判 A 满意的样本，那裁判 A 给出的分数必然虚高（典型的 Goodhart 陷阱——你优化的是裁判的盲区，不是真正的可读性）。所以 <code>p2/warp_legibility.py</code> 里明明白白加载了两个模型：筛选用 <code>recog.pt</code>，最终测可读性时换成一个在<strong>另一批互不重叠的写手</strong>上单独训练的独立识别器 <code>recog_eval.pt</code>，并且同时把真人留出集（<code>real_held</code>）跑出来的可读率摆在旁边做基准。
+    </p>
+
+    <div class="metric-strip">
+      <div class="metric">
+        <div class="num">0.45 – 0.56</div>
+        <div class="lbl">真假手写页判别器 AUC（0.50 = 完全靠猜，说明页面统计分布已贴近真人）</div>
+      </div>
+      <div class="metric">
+        <div class="num">rec_f ≠ rec_e</div>
+        <div class="lbl">筛选识别器与评测识别器严格分家，防止对过滤模型过拟合</div>
+      </div>
+      <div class="metric">
+        <div class="num">453 + 3,500</div>
+        <div class="lbl">453 个真实手写数学符号 + 每套预设 3,500 常用汉字的多草稿验字池</div>
+      </div>
+    </div>
+
+    <blockquote>
+      拆完 Holograph，最有意思的其实不是“替人写作业”，而是它示范了一种很克制的 AI 工程观：当一个任务同时要求<strong>零容错的结构精度</strong>（公式不错位）和<strong>高自由度的自然质感</strong>（每笔像真人），硬塞给一个端到端大模型往往两头落空。把确定的骨架还给传统编译器（XeLaTeX），把纹理交给小而专的生成模型（SDT + 真实符号池），再用可测量的几何尺子和独立裁判卡住边界——很多看似玄学的“手感问题”，其实都能被拆得清清楚楚。
+    </blockquote>
+
+    <details>
+      <summary>附：最后一层物理渲染（4 种笔型、26 种纸与拍照片效果）</summary>
+      <p>
+        在所有笔画坐标定型之后，<code>p9/</code> 负责最后一层物理上墨与光学成像：4 种笔型分别对应不同的线宽与墨色规律——中性笔均匀收尖、圆珠笔更细且偶发断墨、钢笔线宽随笔尖夹角变化、铅笔浅灰带纸纹颗粒。导出支持矢量 PDF（像 iPad 导出笔记），也能叠加 26 种纸张模板、纸面卷曲/折角、台灯侧光阴影和木桌背景，直接生成“手机俯拍作业纸”照片或扫描全能王风格图片。
+      </p>
+    </details>
+        </article>
+      </section>
+
+  </main>
+
+  <footer class="site-foot">
+    <span>notes · 公开单页笔记本</span>
+    <span>纯静态 HTML · 零外部依赖</span>
+  </footer>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const saved = localStorage.getItem('notes-theme');
+      const init = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      root.dataset.theme = init;
+      document.getElementById('theme-toggle').addEventListener('click', () => {
+        const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        root.dataset.theme = next;
+        localStorage.setItem('notes-theme', next);
+      });
+    })();
+  </script>
+  <script>
+    /* --- 2026-12-13-holograph-handwriting --- */
+/* ==================== LAB 1: 4-stage De-TeX Simulator ==================== */
+    (function () {
+      const canvas = document.getElementById('hw-canvas');
+      const ctx = canvas.getContext('2d');
+      const messyRange = document.getElementById('messy-range');
+      const messyVal = document.getElementById('messy-val');
+      const chkBoxes = document.getElementById('chk-boxes');
+      const chkStrike = document.getElementById('chk-strike');
+      const selPen = document.getElementById('sel-pen');
+      const readout = document.getElementById('lab-readout');
+      const seedVal = document.getElementById('seed-val');
+      const tabs = document.querySelectorAll('[data-stage]');
+
+      let stage = 'loose';
+      let seed = 1;
+
+      function mulberry32(a) {
+        return function () {
+          let t = a += 0x6D2B79F5;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const READOUTS = {
+        tex: '<strong>01 / XeLaTeX 框位：</strong>只管几何坐标。每个符号、分式和上下标都锁死在 TeX 算出来的包围盒里，结构绝对零误差，但一眼就能看出是印刷品。',
+        font: '<strong>对照 / 手写字体 + 抖动：</strong>盯住标橙框的三个 <code>x</code>——轮廓完全是复制粘贴出来的，只是原地微微转了点角度，而且平直的分数线立刻穿帮。',
+        stroke: '<strong>02 / 逐笔替换：</strong>点右上角「换一次起笔」，三个 <code>x</code> 的两笔弧度和交叉角都各自独立重画，同时老实待在青色 TeX 框内，数学结构不会散架。',
+        loose: '<strong>03 / 把版面弄松：</strong>把 <code>--messy</code> 从 0 拉到 3。基线按真实手腕习惯缓慢起伏、整行微倾、分子相对分数线略偏心——青色原框与实际墨迹之间那点有结构的错位，才是“人味”的来源。'
+      };
+
+      function getColors() {
+        const s = getComputedStyle(document.documentElement);
+        return {
+          sheet: s.getPropertyValue('--sheet-bg').trim(),
+          rule: s.getPropertyValue('--sheet-line').trim(),
+          margin: s.getPropertyValue('--sheet-margin').trim(),
+          box: s.getPropertyValue('--tex-box').trim(),
+          fill: s.getPropertyValue('--tex-fill').trim(),
+          ink: s.getPropertyValue('--pen-ink').trim(),
+          danger: s.getPropertyValue('--danger').trim(),
+          dangerSoft: s.getPropertyValue('--danger-soft').trim(),
+          muted: s.getPropertyValue('--muted').trim(),
+        };
+      }
+
+      function drawRuledPaper(w, h, c) {
+        ctx.fillStyle = c.sheet;
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = c.rule;
+        ctx.lineWidth = 1;
+        for (let y = 52; y < h; y += 38) {
+          ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); ctx.stroke();
+        }
+        ctx.strokeStyle = c.margin;
+        ctx.beginPath(); ctx.moveTo(46.5, 0); ctx.lineTo(46.5, h); ctx.stroke();
+      }
+
+      function drawPenPath(pts, penType, color, baseWidth, rng) {
+        if (pts.length < 2) return;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (penType === 'pencil') ctx.globalAlpha = 0.72;
+        for (let i = 1; i < pts.length; i++) {
+          const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+          const angle = Math.atan2(y1 - y0, x1 - x0);
+          let lw = baseWidth;
+          if (penType === 'fountain') {
+            lw = baseWidth * (0.55 + 0.85 * Math.abs(Math.sin(angle - 0.55)));
+          } else if (penType === 'pencil') {
+            lw = baseWidth * (0.8 + rng() * 0.35);
+          } else {
+            lw = baseWidth * ((i === 1 || i === pts.length - 1) ? 0.78 : 1.0);
+          }
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lw;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          if (penType === 'pencil' && rng() > 0.45) {
+            ctx.fillStyle = color; ctx.globalAlpha = 0.28;
+            ctx.fillRect(x1 + (rng() - 0.5) * 2.2, y1 + (rng() - 0.5) * 2.2, 1.3, 1.3);
+            ctx.globalAlpha = 0.72;
+          }
+        }
+        ctx.restore();
+      }
+
+      function sampleQuad(p0, p1, p2, n) {
+        const out = [];
+        for (let i = 0; i <= n; i++) {
+          const t = i / n, mt = 1 - t;
+          out.push([
+            mt * mt * p0[0] + 2 * mt * t * p1[0] + t * t * p2[0],
+            mt * mt * p0[1] + 2 * mt * t * p1[1] + t * t * p2[1],
+          ]);
+        }
+        return out;
+      }
+
+      function drawHandGlyph(ch, x, y, w, h, rng, pen, color, jitterScale, fixedClone) {
+        const r = fixedClone ? (() => 0.5) : rng;
+        const j = (s) => (r() - 0.5) * s * jitterScale;
+        const bw = pen === 'fountain' ? 2.6 : (pen === 'pencil' ? 2.0 : 2.1);
+
+        if (ch === 'x') {
+          drawPenPath(sampleQuad([x + 3 + j(4), y + 4 + j(3)], [x + w * 0.48 + j(4), y + h * 0.52 + j(3)], [x + w - 2 + j(4), y + h - 3 + j(3)], 8), pen, color, bw, rng);
+          drawPenPath(sampleQuad([x + w - 3 + j(4), y + 3 + j(3)], [x + w * 0.52 + j(4), y + h * 0.48 + j(3)], [x + 2 + j(4), y + h - 2 + j(3)], 8), pen, color, bw, rng);
+        } else if (ch === 'int') {
+          const pts = sampleQuad([x + w * 0.78 + j(3), y + 2], [x + w * 0.48 + j(3), y + h * 0.12], [x + w * 0.52 + j(2), y + h * 0.5], 8)
+            .concat(sampleQuad([x + w * 0.52 + j(2), y + h * 0.5], [x + w * 0.54 + j(3), y + h * 0.88], [x + w * 0.22 + j(3), y + h - 2], 8).slice(1));
+          drawPenPath(pts, pen, color, bw * 1.05, rng);
+        } else if (ch === '=') {
+          const y1 = y + h * 0.36, y2 = y + h * 0.68;
+          drawPenPath(sampleQuad([x + 2, y1 + j(2)], [x + w * 0.5, y1 + j(2)], [x + w - 2, y1 + j(2)], 6), pen, color, bw, rng);
+          drawPenPath(sampleQuad([x + 2, y2 + j(2)], [x + w * 0.5, y2 + j(2)], [x + w - 2, y2 + j(2)], 6), pen, color, bw, rng);
+        } else if (ch === 'bar') {
+          drawPenPath(sampleQuad([x, y + h * 0.5 + j(2.5)], [x + w * 0.5, y + h * 0.5 + j(2.2)], [x + w, y + h * 0.5 + j(2.8)], 10), pen, color, bw * 0.95, rng);
+        } else if (ch === 'd') {
+          const loop = sampleQuad([x + w * 0.72, y + h * 0.48], [x + 2 + j(3), y + h * 0.58 + j(2)], [x + w * 0.32, y + h - 3 + j(2)], 7)
+            .concat(sampleQuad([x + w * 0.32, y + h - 3 + j(2)], [x + w * 0.78, y + h * 0.95], [x + w * 0.74, y + h * 0.48], 6).slice(1));
+          drawPenPath(loop, pen, color, bw, rng);
+          drawPenPath(sampleQuad([x + w * 0.74 + j(2), y + 2 + j(3)], [x + w * 0.72 + j(2), y + h * 0.52], [x + w * 0.8 + j(3), y + h - 2], 7), pen, color, bw, rng);
+        } else if (ch === '1') {
+          drawPenPath(sampleQuad([x + w * 0.35, y + h * 0.25], [x + w * 0.52, y + 3], [x + w * 0.52 + j(2), y + h - 2], 6), pen, color, bw, rng);
+        } else if (ch === '0') {
+          const pts = [];
+          for (let i = 0; i <= 14; i++) {
+            const a = (i / 14) * Math.PI * 2 - 0.8;
+            pts.push([x + w * 0.5 + Math.cos(a) * (w * 0.36) + j(1.2), y + h * 0.5 + Math.sin(a) * (h * 0.42) + j(1.2)]);
+          }
+          drawPenPath(pts, pen, color, bw, rng);
+        } else if (ch === '2') {
+          const pts = sampleQuad([x + 3, y + h * 0.3 + j(2)], [x + w * 0.65, y - 1], [x + w * 0.78, y + h * 0.34], 6)
+            .concat(sampleQuad([x + w * 0.78, y + h * 0.34], [x + w * 0.35, y + h * 0.7], [x + 3, y + h - 3], 6).slice(1))
+            .concat(sampleQuad([x + 3, y + h - 3], [x + w * 0.5, y + h - 4 + j(2)], [x + w - 2, y + h - 2 + j(2)], 5).slice(1));
+          drawPenPath(pts, pen, color, bw, rng);
+        } else if (ch === '3') {
+          const pts = sampleQuad([x + 3, y + h * 0.22], [x + w * 0.85, y + 2], [x + w * 0.42, y + h * 0.48], 7)
+            .concat(sampleQuad([x + w * 0.42, y + h * 0.48], [x + w * 0.92, y + h * 0.75], [x + 3, y + h - 4 + j(2)], 7).slice(1));
+          drawPenPath(pts, pen, color, bw, rng);
+        } else {
+          ctx.save();
+          ctx.fillStyle = color;
+          ctx.font = `500 ${Math.round(h * 0.86)}px "KaiTi", "STKaiti", "Songti SC", serif`;
+          ctx.translate(x + w / 2, y + h * 0.82);
+          ctx.rotate((r() - 0.5) * 0.08 * jitterScale);
+          ctx.textAlign = 'center';
+          ctx.fillText(ch, 0, 0);
+          ctx.restore();
+        }
+      }
+
+      function render() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const W = Math.max(520, rect.width || 720);
+        const H = 270;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const c = getColors();
+        const messy = parseFloat(messyRange.value);
+        messyVal.textContent = messy.toFixed(1);
+        const showBoxes = chkBoxes.checked;
+        const strike = chkStrike.checked;
+        const pen = selPen.value;
+
+        drawRuledPaper(W, H, c);
+        const rng = mulberry32(seed * 9187 + Math.round(messy * 37));
+
+        const scale = Math.min(1, (W - 76) / 600);
+        const ox = 64, baseY = 128;
+
+        const glyphs = [
+          { ch: '解', x: 0, y: -14, w: 30, h: 30, kind: 'zh' },
+          { ch: '：', x: 30, y: -12, w: 18, h: 28, kind: 'zh' },
+          { ch: 'int', x: 64, y: -42, w: 26, h: 86, kind: 'math' },
+          { ch: '1', x: 90, y: -46, w: 15, h: 18, kind: 'sup' },
+          { ch: '0', x: 86, y: 26, w: 16, h: 18, kind: 'sub' },
+          { ch: 'x', x: 112, y: -10, w: 24, h: 26, kind: 'dup' },
+          { ch: '2', x: 136, y: -26, w: 15, h: 18, kind: 'sup' },
+          { ch: 'd', x: 160, y: -20, w: 22, h: 36, kind: 'dup' },
+          { ch: 'x', x: 184, y: -10, w: 24, h: 26, kind: 'dup' },
+          { ch: '=', x: 226, y: -8, w: 28, h: 24, kind: 'op' },
+          { ch: 'x', x: 284, y: -42, w: 23, h: 25, kind: 'dup', frac: 'num' },
+          { ch: '3', x: 307, y: -54, w: 14, h: 17, kind: 'sup', frac: 'num' },
+          { ch: 'bar', x: 274, y: -8, w: 62, h: 12, kind: 'bar' },
+          { ch: '3', x: 294, y: 12, w: 20, h: 26, kind: 'num', frac: 'den' },
+          { ch: '=', x: 356, y: -8, w: 28, h: 24, kind: 'op' },
+          { ch: '1', x: 408, y: -40, w: 18, h: 24, kind: 'num', frac: 'num' },
+          { ch: 'bar', x: 398, y: -8, w: 42, h: 12, kind: 'bar' },
+          { ch: '3', x: 408, y: 12, w: 19, h: 26, kind: 'num', frac: 'den' },
+        ];
+
+        if (strike && stage !== 'tex') {
+          const sx = ox + 64 * scale, sy = 216;
+          drawHandGlyph('x', sx, sy - 16, 22, 24, rng, pen, c.ink, 1.2, false);
+          drawHandGlyph('2', sx + 22, sy - 26, 14, 16, rng, pen, c.ink, 1.2, false);
+          drawPenPath([[sx - 4, sy - 2], [sx + 44, sy - 12]], pen, c.ink, 2.0, rng);
+          drawPenPath([[sx - 2, sy - 10], [sx + 46, sy - 4]], pen, c.ink, 1.8, rng);
+          ctx.fillStyle = c.muted;
+          ctx.font = '11px ui-monospace, monospace';
+          ctx.fillText('← --strikeouts（故意写错划掉）', sx + 56, sy - 3);
+        }
+
+        const rowTilt = stage === 'loose' ? (0.011 * messy) : 0;
+        const driftPhase = rng() * 6.28;
+
+        glyphs.forEach((g) => {
+          const gx = ox + g.x * scale, gy = baseY + g.y * scale;
+          const gw = g.w * scale, gh = g.h * scale;
+
+          if (showBoxes || stage === 'tex') {
+            ctx.save();
+            const highlightDup = (stage === 'font' && g.kind === 'dup');
+            ctx.strokeStyle = highlightDup ? c.danger : c.box;
+            ctx.fillStyle = highlightDup ? c.dangerSoft : c.fill;
+            ctx.lineWidth = highlightDup ? 1.4 : 1;
+            ctx.setLineDash(stage === 'tex' ? [] : [3, 3]);
+            ctx.fillRect(gx, gy, gw, gh);
+            ctx.strokeRect(gx, gy, gw, gh);
+            ctx.restore();
+          }
+
+          if (stage === 'tex') {
+            ctx.save();
+            ctx.fillStyle = c.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            if (g.ch === 'bar') {
+              ctx.fillRect(gx, gy + gh / 2 - 1, gw, 2);
+            } else {
+              const label = g.ch === 'int' ? '∫' : g.ch;
+              const italic = (g.ch === 'x' || g.ch === 'd') ? 'italic ' : '';
+              const fsize = g.ch === 'int' ? gh * 0.85 : gh * 0.92;
+              ctx.font = `${italic}500 ${Math.round(fsize)}px "Times New Roman", "Source Serif 4", serif`;
+              ctx.fillText(label, gx + gw / 2, gy + gh / 2 + 1);
+            }
+            ctx.restore();
+          } else if (stage === 'font') {
+            const jx = (rng() - 0.5) * 1.4, jy = (rng() - 0.5) * 1.4;
+            if (g.ch === 'bar') {
+              ctx.fillStyle = c.ink; ctx.fillRect(gx, gy + gh / 2 - 1, gw, 2);
+            } else {
+              drawHandGlyph(g.ch, gx + jx, gy + jy, gw, gh, rng, 'gel', c.ink, 0.35, true);
+            }
+          } else if (stage === 'stroke') {
+            drawHandGlyph(g.ch, gx, gy, gw, gh, rng, pen, c.ink, 1.35, false);
+          } else {
+            const progress = g.x / 460;
+            const baselineDrift = Math.sin(progress * 5.2 + driftPhase) * 3.8 * messy + progress * 22 * rowTilt * 6;
+            const offCentre = g.frac === 'num' ? (-3.2 * messy) : (g.frac === 'den' ? (2.8 * messy) : 0);
+            const sizeJitter = 1 + (rng() - 0.5) * 0.08 * messy;
+            const dx = offCentre + (rng() - 0.5) * 2.4 * messy;
+            const dy = baselineDrift + (rng() - 0.5) * 2.2 * messy;
+            drawHandGlyph(g.ch, gx + dx, gy + dy, gw * sizeJitter, gh * sizeJitter, rng, pen, c.ink, 1.0 + messy * 0.65, false);
+          }
+        });
+
+        ctx.save();
+        ctx.fillStyle = c.muted; ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'right';
+        const tagText = stage === 'font'
+          ? '橙框内三个 x 完全同模（克隆痕迹）'
+          : (stage === 'loose' ? `page-style: --messy ${messy.toFixed(1)} · ${pen}` : `stage: ${stage}`);
+        ctx.fillText(tagText, W - 14, H - 12);
+        ctx.restore();
+
+        readout.innerHTML = READOUTS[stage];
+      }
+
+      tabs.forEach((btn) => btn.addEventListener('click', () => {
+        tabs.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        stage = btn.dataset.stage;
+        render();
+      }));
+
+      messyRange.addEventListener('input', render);
+      chkBoxes.addEventListener('change', render);
+      chkStrike.addEventListener('change', render);
+      selPen.addEventListener('change', render);
+      document.getElementById('btn-reseed').addEventListener('click', () => {
+        seed += 1; seedVal.textContent = String(seed); render();
+      });
+
+      new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      window.addEventListener('resize', render);
+      render();
+    })();
+
+    /* ==================== LAB 2: Baseline vs Guarded Warp ==================== */
+    (function () {
+      const canvas = document.getElementById('tradeoff-canvas');
+      const ctx = canvas.getContext('2d');
+      const ampRange = document.getElementById('amp-range');
+      const ampVal = document.getElementById('amp-val');
+      const ampLabel = document.getElementById('amp-label');
+      const chkGuard = document.getElementById('chk-guard');
+      const ctrlGuardWrap = document.getElementById('ctrl-guard-wrap');
+      const readout = document.getElementById('lab2-readout');
+      const tabs = document.querySelectorAll('[data-lab2]');
+
+      let mode = 'baseline';
+      let seed2 = 7;
+
+      function mulberry32(a) {
+        return function () {
+          let t = a += 0x6D2B79F5;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function getC() {
+        const s = getComputedStyle(document.documentElement);
+        return {
+          sheet: s.getPropertyValue('--sheet-bg').trim(),
+          rule: s.getPropertyValue('--sheet-line').trim(),
+          ink: s.getPropertyValue('--pen-ink').trim(),
+          accent: s.getPropertyValue('--accent').trim(),
+          danger: s.getPropertyValue('--danger').trim(),
+          dangerSoft: s.getPropertyValue('--danger-soft').trim(),
+          ok: s.getPropertyValue('--ok').trim(),
+          okSoft: s.getPropertyValue('--ok-soft').trim(),
+          muted: s.getPropertyValue('--muted').trim(),
+          line: s.getPropertyValue('--line').trim(),
+        };
+      }
+
+      function drawDigit3(cx, cy, size, amp, rng, color) {
+        const j = () => (rng() - 0.5) * size * amp * 13;
+        const x = cx - size * 0.36, y = cy - size * 0.5;
+        const w = size * 0.72, h = size;
+        const pts = [
+          [x + j(), y + h * 0.2 + j()],
+          [x + w * 0.88 + j(), y + j()],
+          [x + w * 0.42 + j(), y + h * 0.48 + j()],
+          [x + w * 0.94 + j(), y + h * 0.76 + j()],
+          [x + j(), y + h * 0.92 + j()],
+        ];
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        ctx.quadraticCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1]);
+        ctx.quadraticCurveTo(pts[3][0], pts[3][1], pts[4][0], pts[4][1]);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function renderLab2() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const W = Math.max(520, rect.width || 720);
+        const H = 260;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const c = getC();
+        const amp = parseFloat(ampRange.value);
+        ampVal.textContent = amp.toFixed(3);
+        const guarded = chkGuard.checked;
+        const rng = mulberry32(seed2 * 4099 + Math.round(amp * 1000));
+
+        ctx.fillStyle = c.sheet;
+        ctx.fillRect(0, 0, W, H);
+
+        if (mode === 'baseline') {
+          ctrlGuardWrap.style.display = 'none';
+          ampLabel.textContent = '幅度强度';
+          const chars = ['因', '此', '积', '分', '值', '等', '于', '三', '分', '之', '一'];
+          const startX = 64;
+          const step = Math.min(54, (W - 110) / chars.length);
+          const scaleFactor = amp / 0.04;
+
+          // Top row: Gaussian white noise
+          const yTop = 78;
+          ctx.strokeStyle = c.rule; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(24, yTop + 14); ctx.lineTo(W - 24, yTop + 14); ctx.stroke();
+          ctx.fillStyle = c.danger; ctx.font = '600 12px -apple-system, sans-serif';
+          ctx.fillText('① 独立高斯白噪声（每字各自乱跳，像公交车上打印的）', 24, 28);
+
+          const topPts = [];
+          chars.forEach((ch, i) => {
+            const x = startX + i * step + (rng() - 0.5) * 6 * scaleFactor;
+            const dy = (rng() - 0.5) * 20 * scaleFactor;
+            const y = yTop + dy;
+            topPts.push([x, y + 12]);
+            ctx.save();
+            ctx.fillStyle = c.ink;
+            ctx.font = '500 23px "KaiTi", "STKaiti", "Songti SC", serif';
+            ctx.translate(x, y + 10);
+            ctx.rotate((rng() - 0.5) * 0.28 * scaleFactor);
+            ctx.textAlign = 'center';
+            ctx.fillText(ch, 0, 0);
+            ctx.restore();
+          });
+          ctx.strokeStyle = c.danger; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          topPts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+          ctx.stroke(); ctx.setLineDash([]);
+
+          // Bottom row: Correlated wrist drift + row tilt
+          const yBot = 196;
+          ctx.strokeStyle = c.rule; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(24, yBot + 14); ctx.lineTo(W - 24, yBot + 14); ctx.stroke();
+          ctx.fillStyle = c.accent; ctx.font = '600 12px -apple-system, sans-serif';
+          ctx.fillText('② p3.irregular 标定松弛（整行微倾 + 低频手腕漂移 + 有节奏的字距）', 24, 146);
+
+          const botPts = [];
+          const tilt = 0.022 * scaleFactor;
+          const phase = rng() * 3.14;
+          let curX = startX;
+          chars.forEach((ch, i) => {
+            const p = i / (chars.length - 1);
+            const drift = Math.sin(p * 3.8 + phase) * 5.5 * scaleFactor + (i * step) * tilt;
+            const y = yBot + drift + (rng() - 0.5) * 2.5 * scaleFactor;
+            botPts.push([curX, y + 12]);
+            ctx.save();
+            ctx.fillStyle = c.ink;
+            const sz = Math.round(23 * (1 + (rng() - 0.5) * 0.12 * scaleFactor));
+            ctx.font = `500 ${sz}px "KaiTi", "STKaiti", "Songti SC", serif`;
+            ctx.translate(curX, y + 10);
+            ctx.rotate(0.03 + (rng() - 0.5) * 0.06 * scaleFactor);
+            ctx.textAlign = 'center';
+            ctx.fillText(ch, 0, 0);
+            ctx.restore();
+            curX += step * (0.94 + rng() * 0.14);
+          });
+          ctx.strokeStyle = c.accent; ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          botPts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+          ctx.stroke();
+
+          readout.innerHTML = '<strong>看两条基线折线的区别：</strong>红虚线（白噪声）锯齿状上下乱窜，相邻两字毫无关系；蓝实线（真人统计标定）沿着一条微微倾斜的趋势缓慢起伏。真正让人眼觉得“这是人写的”，不是抖动幅度大，而是<strong>相邻字符共享同一只手腕的惯性</strong>。';
+        } else {
+          ctrlGuardWrap.style.display = 'inline-flex';
+          ampLabel.textContent = '形变幅度 amp';
+
+          // Render 6 warped instances of digit "3" with simulated recogniser pass/reject
+          const cols = 6;
+          const cardW = Math.min(98, (W - 56) / cols - 10);
+          const gap = (W - 48 - cols * cardW) / (cols - 1);
+          const startX = 24;
+
+          ctx.fillStyle = c.ink; ctx.font = '600 12.5px -apple-system, sans-serif';
+          ctx.fillText('对同一个模板数字「3」连续做 6 次随机形变（示意 p2/warp_legibility.py 的把关机制）', 24, 28);
+
+          let legibleCount = 0;
+          let redraws = 0;
+
+          for (let i = 0; i < cols; i++) {
+            const x = startX + i * (cardW + gap);
+            const y = 52;
+            const h = 136;
+
+            // Simulate how severe this random warp is
+            let distortion = amp * (0.65 + rng() * 1.15);
+            let tries = 1;
+            let prob = Math.max(0.01, Math.min(0.98, 1.08 - distortion * 14.2));
+
+            if (guarded) {
+              while (prob < 0.12 && tries < 5) {
+                tries += 1;
+                redraws += 1;
+                distortion = amp * (0.55 + rng() * 0.95);
+                prob = Math.max(0.02, Math.min(0.98, 1.08 - distortion * 14.2));
+              }
+            }
+            const ok = prob >= 0.12;
+            if (ok) legibleCount += 1;
+
+            ctx.fillStyle = ok ? c.okSoft : c.dangerSoft;
+            ctx.strokeStyle = ok ? c.ok : c.danger;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(x, y, cardW, h, 8);
+            ctx.fill(); ctx.stroke();
+
+            drawDigit3(x + cardW / 2, y + 60, 52, distortion, rng, c.ink);
+
+            ctx.fillStyle = ok ? c.ok : c.danger;
+            ctx.font = '600 11px ui-monospace, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`p=${prob.toFixed(2)} ${ok ? 'PASS' : 'FAIL'}`, x + cardW / 2, y + 112);
+
+            ctx.fillStyle = c.muted;
+            ctx.font = '10.5px ui-monospace, monospace';
+            ctx.fillText(tries > 1 ? `重画第 ${tries} 次` : '一次通过', x + cardW / 2, y + 128);
+            ctx.textAlign = 'left';
+          }
+
+          // Bottom summary bar
+          ctx.fillStyle = c.muted; ctx.font = '12px ui-monospace, monospace';
+          ctx.fillText(
+            `本轮示意统计：通过 ${legibleCount}/${cols} · 触发门卫重画 ${redraws} 次 · 最终验收由独立模型 recog_eval.pt 盲评`,
+            24, 224
+          );
+
+          readout.innerHTML = guarded
+            ? `<strong>已开启过滤识别器（guarded）：</strong>把 <code>amp</code> 拉到 <code>0.060</code> 以上看看——遇到扭得不像「3」的样本，门卫会立刻打回重画（最多 5 次），从而在不牺牲字形多样性的前提下把可读率托住。`
+            : `<strong>已关闭门卫（unguarded）：</strong>当 <code>amp</code> 推高到 <code>0.055–0.070</code> 时，随机形变很容易把笔画拉散（标红 FAIL），虽然看起来每个字都不同，但作业已经快认不出写了什么。`;
+        }
+      }
+
+      tabs.forEach((btn) => btn.addEventListener('click', () => {
+        tabs.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        mode = btn.dataset.lab2;
+        renderLab2();
+      }));
+
+      ampRange.addEventListener('input', renderLab2);
+      chkGuard.addEventListener('change', renderLab2);
+      document.getElementById('btn-lab2-reseed').addEventListener('click', () => {
+        seed2 += 1; renderLab2();
+      });
+
+      new MutationObserver(renderLab2).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      window.addEventListener('resize', renderLab2);
+      renderLab2();
+    })();
+  </script>
+</body>
+</html>
